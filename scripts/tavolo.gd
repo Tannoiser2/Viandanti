@@ -20,6 +20,7 @@ var lente := ""             # carta ingrandita al passaggio
 var geo := {}               # geometria calcolata
 var zona_guida := ""        # zona evidenziata dal tutorial
 var solo_tab := false       # solo il tabellone, ingrandito
+var fuoco := "pan"          # "pan": panorama grande, "tab": tabellone grande
 var _t := 0.0
 
 func _ready() -> void:
@@ -63,7 +64,8 @@ func _geometria() -> void:
 		var ch := cw / .628
 		var pan := H - (ALTO + 6 + ch + 4 + bh + 4 + ch + 12)
 		g = {"bw": bw, "bh": bh, "cw": cw, "ch": ch, "pan": pan}
-		if pan >= maxf(380.0, H * .37):
+		var serve := H * .60 if fuoco == "pan" else maxf(380.0, H * .37)
+		if pan >= serve or bw < 420:
 			break
 		bw -= 16
 	var bx := x0 + (mw - bw - 80) / 2.0
@@ -363,6 +365,14 @@ func _disegna_panorama() -> void:
 	draw_style_box(st, r)
 	var tit = "Panorama di %s" % g.nome
 	draw_string(UI.font_titoli, r.position + Vector2(14, 34), tit, HORIZONTAL_ALIGNMENT_LEFT, -1, 30, UI.ORO2)
+	# pulsante per ingrandire il tabellone o il panorama
+	var tb := "Ingrandisci il tabellone" if fuoco == "pan" else "Ingrandisci il panorama"
+	var tw := UI.font_grasso.get_string_size(tb, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x + 36
+	var rb := Rect2(r.end.x - tw - 10, r.position.y + 8, tw, 38)
+	var sb := UI.riquadro(Color(UI.NOTTE, .9) if sopra != "fuoco" else Color(UI.TURCHESE, .95), UI.ORO, 2, 10, 0)
+	draw_style_box(sb, rb)
+	UI.scritta(self, UI.font_grasso, rb.get_center(), tb, 20, UI.ORO2, false)
+	aree.append([rb, "fuoco"])
 	var ev = evid if visto == v.att else {}
 	var inner = Rect2(r.position + Vector2(10, 40), r.size - Vector2(20, 46))
 	if g.get("auto", false):

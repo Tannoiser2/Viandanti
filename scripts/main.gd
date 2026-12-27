@@ -15,7 +15,8 @@ var modo := ""                # ia, tv, online, ospite, tutorial
 var m: Motore
 var io := -1                  # il mio posto (-1: TV)
 var v := {}
-var scelte := {"ia": 1, "automa": false, "liv": 2, "nome": "Viandante", "promo": true, "aiuti": true, "svelta": false}
+var attesi := 0
+var scelte := {"posti": [{"t": "ia", "liv": 2}], "dove": "tv", "liv": 2, "nome": "Viandante", "promo": true, "aiuti": true, "svelta": false}
 var posti := []               # lobby: {uid, nome, ia, liv}
 var url_stanza := ""
 var errore := ""
@@ -118,9 +119,7 @@ func _menu() -> void:
 	var sub := UI.testo("Baghdad, 820 d.C.: esploratori, cartografi e astronomi alla corte del Califfo", 24, Color(UI.CARTA, .8), UI.font_lettura)
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	UI.metti(c, sub, Rect2(0, H * .04 + 235, W, 40))
-	var voci := [["Gioca contro l'IA", func(): _prepara("ia"), UI.TERRACOTTA],
-		["Sulla TV con i telefoni", func(): _prepara("tv"), UI.TURCHESE],
-		["Partita online", func(): _prepara("online"), UI.TURCHESE],
+	var voci := [["Nuova partita", _prepara, UI.TERRACOTTA],
 		["Entra in una partita", _chiedi_codice, UI.TURCHESE],
 		["Tutorial guidato", _avvia_tutorial, UI.VERDE.darkened(.15)],
 		["Regolamento", func(): _apri("regole"), UI.GRIGIO.darkened(.2)]]
@@ -137,69 +136,99 @@ func _menu() -> void:
 	cred.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	UI.metti(c, cred, Rect2(0, H - 40, W, 30))
 
-func _prepara(q: String) -> void:
+func _prepara(_q := "") -> void:
 	schermata = "prepara"
-	modo = q
 	var c := _pagina()
 	var W := _dim().x
 	var H := _dim().y
-	var pw := minf(1100.0, W - 80)
-	var ph := minf(760.0, H - 80)
+	var pw := minf(1280.0, W - 60)
+	var ph := minf(900.0, H - 40)
 	var f := Panel.new()
 	f.add_theme_stylebox_override("panel", UI.foglio(18, 0))
 	UI.metti(c, f, Rect2((W - pw) / 2, (H - ph) / 2, pw, ph))
-	var tit: String = {"ia": "Partita contro l'IA", "tv": "Sulla TV con i telefoni", "online": "Partita online"}[q]
-	var t := UI.titolo(tit, 56, UI.TERRACOTTA)
+	var t := UI.titolo("Nuova partita", 54, UI.TERRACOTTA)
 	t.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0))
-	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	UI.metti(f, t, Rect2(0, 20, pw, 80))
-	var y := 120.0
-	var spieg: String = {"ia": "Giochi tu contro giocatori artificiali. Con un solo avversario è la partita in solitario.",
-		"tv": "Lo schermo fa da tavolo. Ognuno entra con il telefono inquadrando il codice QR e decide le sue mosse da lì. I posti vuoti li può prendere l'IA.",
-		"online": "Apri una stanza e dai il codice ai tuoi amici: entrano con il gioco completo da un altro computer o tablet. I posti vuoti li può prendere l'IA."}[q]
-	UI.metti(f, UI.paragrafo(spieg, pw - 120, 24, UI.INCHIOSTRO, UI.font_lettura), Rect2(60, y, pw - 120, 80))
-	y += 100
-	if q != "tv":
-		UI.metti(f, UI.testo("Il tuo nome", 26), Rect2(60, y, 260, 50))
-		var nome := LineEdit.new()
-		nome.text = scelte.nome
-		nome.max_length = 16
-		nome.add_theme_font_size_override("font_size", 26)
-		nome.text_changed.connect(func(x): scelte.nome = x)
-		UI.metti(f, nome, Rect2(340, y, 360, 52))
-		y += 76
-	if q == "ia":
-		UI.metti(f, UI.testo("Avversari", 26), Rect2(60, y, 260, 50))
-		for k in 3:
-			var n := k + 1
-			var b := UI.bottone_carta(str(n), func():
-				scelte.ia = n
-				_prepara(q), 80, 26, scelte.ia == n)
-			UI.metti(f, b, Rect2(340 + k * 96, y, 80, 54))
-		y += 76
-		if scelte.ia == 1:
-			UI.metti(f, UI.testo("Avversario", 26), Rect2(60, y, 260, 50))
-			var b1 := UI.bottone_carta("IA del gioco", func():
-				scelte.automa = false
-				_prepara(q), 200, 22, not scelte.get("automa", false))
-			UI.metti(f, b1, Rect2(340, y, 200, 54))
-			var b2 := UI.bottone_carta("Automa del solitario", func():
-				scelte.automa = true
-				_prepara(q), 300, 22, scelte.get("automa", false))
-			UI.metti(f, b2, Rect2(556, y, 300, 54))
-			y += 76
-	if q == "ia" and scelte.ia == 1 and scelte.get("automa", false):
-		UI.metti(f, UI.paragrafo("Il solitario delle regole ufficiali: l'IA Spaziale gioca con le carte Piano e la sua plancia. Le sue regole sono nel regolamento.", pw - 400, 20, UI.INCHIOSTRO, UI.font_lettura), Rect2(340, y, pw - 400, 60))
-	else:
-		UI.metti(f, UI.testo("Livello dell'IA", 26), Rect2(60, y, 260, 50))
-		var nomi_liv := ["Principiante", "Esperto", "Maestro"]
-		for k in 3:
-			var l := k + 1
-			var b := UI.bottone_carta(nomi_liv[k], func():
-				scelte.liv = l
-				_prepara(q), 200, 22, scelte.liv == l)
-			UI.metti(f, b, Rect2(340 + k * 216, y, 200, 54))
-	y += 76
+	UI.metti(f, t, Rect2(50, 14, pw - 100, 76))
+	var posti_s: Array = scelte.posti
+	var umani := posti_s.filter(func(x): return x.t == "gioc").size()
+	var bot := posti_s.any(func(x): return x.t == "bot")
+	var lx := 50.0
+	var lw := pw - 100
+	var y := 100.0
+	var rh := 70.0
+	# il tuo posto
+	_riga_posto(f, Rect2(lx, y, lw, rh - 10), 0, "Tu")
+	var nome := LineEdit.new()
+	nome.text = scelte.nome
+	nome.max_length = 16
+	nome.placeholder_text = "Il tuo nome"
+	nome.add_theme_font_size_override("font_size", 26)
+	nome.text_changed.connect(func(x): scelte.nome = x)
+	UI.metti(f, nome, Rect2(lx + 230, y + 6, 360, 48))
+	if umani > 0 and scelte.dove == "tv":
+		UI.metti(f, UI.testo("Sulla TV giochi anche tu dal telefono", 20, UI.INCHIOSTRO, UI.font_lettura), Rect2(lx + 620, y + 8, lw - 640, 44))
+	y += rh
+	# gli altri posti
+	for k in posti_s.size():
+		var ps: Dictionary = posti_s[k]
+		var kk := k
+		var r := Rect2(lx, y, lw, rh - 10)
+		match ps.t:
+			"ia":
+				_riga_posto(f, r, k + 1, "IA")
+				var nomi_liv := ["Principiante", "Esperto", "Maestro"]
+				for q in 3:
+					var l := q + 1
+					var bb := UI.bottone_carta(nomi_liv[q], func():
+						scelte.posti[kk].liv = l
+						_prepara(), 180, 20, ps.get("liv", 2) == l)
+					UI.metti(f, bb, Rect2(lx + 230 + q * 192, y + 6, 180, 48))
+			"gioc":
+				_riga_posto(f, r, k + 1, "Giocatore")
+				var spg := "Entra con il telefono inquadrando il codice QR" if scelte.dove == "tv" else "Entra da casa sua con il codice della stanza"
+				UI.metti(f, UI.testo(spg, 21, UI.INCHIOSTRO, UI.font_lettura), Rect2(lx + 230, y + 8, lw - 400, 44))
+			"bot":
+				_riga_posto(f, r, k + 1, "Automa")
+				UI.metti(f, UI.testo("Il solitario delle regole ufficiali (IA Spaziale, carte Piano)", 21, UI.INCHIOSTRO, UI.font_lettura), Rect2(lx + 230, y + 8, lw - 400, 44))
+		UI.metti(f, UI.bottone_carta("Togli", func():
+			scelte.posti.remove_at(kk)
+			_prepara(), 120, 20), Rect2(lx + lw - 136, y + 6, 120, 48))
+		y += rh
+	# aggiungi
+	if posti_s.size() < 3 and not bot:
+		var bx := lx
+		for v_ in [["Aggiungi un giocatore", "gioc"], ["Aggiungi l'IA", "ia"]]:
+			var tipo: String = v_[1]
+			var b := UI.bottone_carta(v_[0], func():
+				scelte.posti.append({"t": tipo, "liv": 2})
+				_prepara(), 290, 21)
+			UI.metti(f, b, Rect2(bx, y + 4, 290, 54))
+			bx += 306
+		if posti_s.is_empty():
+			var b := UI.bottone_carta("Gioca contro l'Automa", func():
+				scelte.posti.append({"t": "bot"})
+				_prepara(), 320, 21)
+			UI.metti(f, b, Rect2(bx, y + 4, 320, 54))
+		y += rh + 4
+	# dove giocano gli altri
+	if umani > 0:
+		y += 6
+		UI.metti(f, UI.testo("Dove giocano gli altri", 26, UI.INCHIOSTRO, UI.font_grasso), Rect2(lx, y, 340, 50))
+		var b1 := UI.bottone_carta("Sulla TV con i telefoni", func():
+			scelte.dove = "tv"
+			_prepara(), 320, 21, scelte.dove == "tv")
+		UI.metti(f, b1, Rect2(lx + 340, y, 320, 54))
+		var b2 := UI.bottone_carta("Online, ognuno da casa", func():
+			scelte.dove = "online"
+			_prepara(), 320, 21, scelte.dove == "online")
+		UI.metti(f, b2, Rect2(lx + 676, y, 320, 54))
+		y += 64
+		var spd := "Questo schermo fa da tavolo: tutti, anche tu, scelgono le mosse dal telefono." if scelte.dove == "tv" else "Tu giochi da qui; gli amici aprono il gioco sul loro computer o tablet, scelgono «Entra in una partita» e scrivono il codice."
+		UI.metti(f, UI.paragrafo(spd, lw - 340, 20, UI.INCHIOSTRO, UI.font_lettura), Rect2(lx + 340, y, lw - 340, 60))
+		y += 64
+	elif posti_s.is_empty():
+		UI.metti(f, UI.paragrafo("Aggiungi almeno un avversario: un amico, l'IA o, per il solitario ufficiale, l'Automa.", lw, 22, UI.TERRACOTTA, UI.font_lettura), Rect2(lx, y, lw, 50))
+		y += 56
 	var pr := CheckBox.new()
 	pr.text = "Carte promozionali (8 carte in più nei mazzi)"
 	pr.button_pressed = scelte.promo
@@ -207,33 +236,58 @@ func _prepara(q: String) -> void:
 	for cc in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color"]:
 		pr.add_theme_color_override(cc, UI.INCHIOSTRO)
 	pr.toggled.connect(func(x): scelte.promo = x)
-	UI.metti(f, pr, Rect2(60, y, pw - 120, 50))
-	y += 60
-	var bt := UI.bottone("Comincia" if q == "ia" else "Apri la stanza", _comincia, 300, 30)
-	UI.metti(f, bt, Rect2(pw - 360, ph - 100, 300, 70))
-	UI.metti(f, UI.bottone_carta("Indietro", _menu, 200, 24), Rect2(60, ph - 100, 200, 70))
+	UI.metti(f, pr, Rect2(lx, y, lw, 50))
+	var bt := UI.bottone("Comincia" if umani == 0 else "Apri la stanza", _comincia, 320, 30)
+	bt.disabled = posti_s.is_empty()
+	UI.metti(f, bt, Rect2(pw - 370, ph - 96, 320, 70))
+	UI.metti(f, UI.bottone_carta("Indietro", _menu, 200, 24), Rect2(50, ph - 96, 200, 70))
+
+## Etichetta colorata di un posto al tavolo
+func _riga_posto(f: Control, r: Rect2, k: int, tipo: String) -> void:
+	var riga := Panel.new()
+	riga.add_theme_stylebox_override("panel", UI.riquadro(Color(UI.COLORI[k], .22), UI.COLORI[k], 2, 10, 6))
+	UI.metti(f, riga, r)
+	var et := Panel.new()
+	et.add_theme_stylebox_override("panel", UI.riquadro(UI.COLORI[k], Color(0, 0, 0, 0), 0, 8, 4))
+	UI.metti(riga, et, Rect2(8, 8, 200, r.size.y - 16))
+	var l := UI.testo(tipo, 24, Color.WHITE if UI.COLORI[k].get_luminance() < .6 else UI.INCHIOSTRO, UI.font_grasso)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	UI.metti(et, l, Rect2(0, 0, 200, r.size.y - 16))
 
 func _comincia() -> void:
 	_salva_scelte()
-	if modo == "ia":
-		var gg := [{"nome": scelte.nome if scelte.nome.strip_edges() != "" else "Viandante", "uid": "io", "ia": false}]
-		var nomi := NOMI_IA.duplicate()
-		nomi.shuffle()
-		if scelte.ia == 1 and scelte.get("automa", false):
+	var posti_s: Array = scelte.posti
+	var me: String = scelte.nome if scelte.nome.strip_edges() != "" else "Viandante"
+	var nomi := NOMI_IA.duplicate()
+	nomi.shuffle()
+	var umani := posti_s.filter(func(x): return x.t == "gioc").size()
+	if umani == 0:
+		modo = "ia"
+		var gg := [{"nome": me, "uid": "io", "ia": false}]
+		if posti_s.any(func(x): return x.t == "bot"):
 			# solitario ufficiale: l'Automa (IA Spaziale) gioca sempre per secondo
 			gg.append({"nome": "Automa", "uid": "", "ia": true, "auto": true, "liv": 2})
 			_avvia(gg)
 			return
-		for k in scelte.ia:
-			gg.append({"nome": nomi[k], "uid": "", "ia": true, "liv": scelte.liv})
+		var n := 0
+		for ps in posti_s:
+			gg.append({"nome": nomi[n], "uid": "", "ia": true, "liv": ps.get("liv", 2)})
+			n += 1
 		gg.shuffle()
 		_avvia(gg)
-	else:
-		posti = []
-		if modo == "online":
-			posti.append({"uid": "io", "nome": scelte.nome, "ia": false})
-		rete.avvia()
-		_stanza()
+		return
+	modo = scelte.dove
+	posti = []
+	if modo == "online":
+		posti.append({"uid": "io", "nome": me, "ia": false})
+	var n := 0
+	for ps in posti_s:
+		if ps.t == "ia":
+			posti.append({"uid": "", "nome": nomi[n], "ia": true, "liv": ps.get("liv", 2)})
+			n += 1
+	attesi = umani + (1 if modo == "tv" else 0)
+	rete.avvia()
+	_stanza()
 
 # ================================================================ stanza (TV e online)
 func _stanza() -> void:
@@ -285,6 +339,9 @@ func _stanza() -> void:
 			var nomi = NOMI_IA.filter(func(n): return not posti.any(func(p): return p.nome == n))
 			posti.append({"uid": "", "nome": nomi[randi() % nomi.size()], "ia": true, "liv": scelte.liv})
 			_stanza(), 380, 22), Rect2(x, 180 + posti.size() * 74 + 10, 380, 60))
+	var dentro := posti.filter(func(p): return not p.ia and p.uid != "io").size()
+	if attesi > dentro:
+		UI.metti(f, UI.testo("Aspetto ancora %d giocator%s..." % [attesi - dentro, "e" if attesi - dentro == 1 else "i"], 24, UI.TERRACOTTA, UI.font_grasso), Rect2(x, ph - 170, lw, 50))
 	var ok = posti.size() >= 1 and (modo != "tv" or posti.any(func(p): return not p.ia)) and posti.size() >= (1 if modo == "tv" else 2)
 	if modo == "tv" and posti.size() < 2 and posti.size() == 1 and not posti[0].ia:
 		ok = true
@@ -440,6 +497,7 @@ func _pannello() -> void:
 	tn.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	UI.metti(testa, tn, Rect2(0, 0, fw - 20, 52))
 	var y := 72.0
+	_scegli_fuoco()
 	# tutorial
 	if modo == "tutorial" and guida:
 		y = _pannello_guida(f, fw, y)
@@ -480,6 +538,29 @@ func _pannello() -> void:
 	if mio and scelte.aiuti and m != null and modo != "ospite":
 		UI.metti(f, UI.bottone_carta("Consiglio", _consiglia, 150, 20), Rect2(fw - 165, fh - 62, 150, 50))
 	tav.queue_redraw()
+
+## Ingrandisce da solo il panorama o il tabellone, secondo dove si deve toccare (una volta per decisione)
+var _nd_fuoco := -1
+func _scegli_fuoco() -> void:
+	var p = _pend()
+	if p == null or not _mio_turno() or p.nd == _nd_fuoco:
+		return
+	_nd_fuoco = p.nd
+	if p.k == "turno":
+		tav.fuoco = "pan"
+		return
+	var pan := false
+	var tab := false
+	for o in p.opz:
+		var r: String = o.get("ref", "")
+		if r.begins_with("spazio:") or r.begins_with("pan:") or r.begins_with("car:") or r.begins_with("dado:"):
+			pan = true
+		elif r.begins_with("fila:") or r.begins_with("tess:") or r.begins_with("nodo:") or r.begins_with("mazzo:") or r.begins_with("gilda:"):
+			tab = true
+	if pan and not tab:
+		tav.fuoco = "pan"
+	elif tab and not pan:
+		tav.fuoco = "tab"
 
 func _alto_testo(t: String, w: float, px: int, f: Font = null) -> float:
 	if f == null:
@@ -696,6 +777,10 @@ func _rispondi(n: int) -> void:
 		_cambiato()
 
 func _tocco(ref: String) -> void:
+	if ref == "fuoco":
+		tav.fuoco = "tab" if tav.fuoco == "pan" else "pan"
+		tav.queue_redraw()
+		return
 	if ref.begins_with("giocatore:"):
 		_mostra()
 		return
@@ -847,6 +932,12 @@ func _evento(e: Dictionary) -> void:
 					if p.uid == uid:
 						p.nome = e.nome
 						gia = true
+				if not gia and posti.size() >= 4:
+					# un amico prende il posto dell'ultima IA
+					for q in range(posti.size() - 1, -1, -1):
+						if posti[q].ia:
+							posti.remove_at(q)
+							break
 				if not gia and posti.size() < 4:
 					posti.append({"uid": uid, "nome": e.nome if e.nome != "" else "Viandante", "ia": false})
 				_stanza()

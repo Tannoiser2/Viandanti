@@ -224,9 +224,9 @@ const PAGINE := [
 	["i", "c_ispirazione", "Prendi un'Ispirazione"], ["i", "pesca3", "Pesca 3 carte, tienine 1"], ["i", "u_tutte", "Una Miglioria qualsiasi"], ["i", "u_speciale", "Una Miglioria rosa"], ["i", "riposo", "Potere di Riposo (con 0 o 1 dado in mano)"]]},
 {"t": "Questa versione", "s": [
 	["h", "Modi di gioco"],
-	["p", "[b]Contro l'IA[/b]: da 1 a 3 avversari artificiali, su tre livelli. Con uno solo puoi scegliere fra l'IA e l'Automa del solitario ufficiale."],
-	["p", "[b]Sulla TV[/b]: lo schermo fa da tavolo e ognuno gioca dal telefono con il codice QR."],
-	["p", "[b]Online[/b]: una stanza con un codice di 4 lettere, ognuno con il gioco completo."],
+	["p", "[b]Nuova partita[/b]: componi il tavolo posto per posto. Ogni avversario può essere un [b]giocatore[/b], l'[b]IA[/b] (Principiante, Esperto o Maestro) oppure, da solo, l'[b]Automa[/b] del solitario ufficiale."],
+	["p", "Se ci sono altri giocatori scegli dove giocano: [b]sulla TV[/b] (lo schermo fa da tavolo e tutti usano il telefono con il codice QR) oppure [b]online da casa[/b] (ognuno con il gioco completo e un codice di 4 lettere)."],
+	["p", "Il pulsante sopra il panorama ingrandisce il tabellone o il panorama; il gioco lo fa anche da solo, secondo dove devi toccare."],
 	["p", "La partita contro l'IA si salva da sola: dal menu si riprende con Riprendi la partita."]],
  "d": [["h", "Scelte e limiti"],
 	["n", "Delle quattro plance dell'Automa c'era solo l'IA Spaziale (ricavata dal regolamento): le altre tre (Migliorie, Abitanti, Diario) non sono disponibili."],

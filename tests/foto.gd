@@ -41,7 +41,7 @@ func _giro(a: Array) -> void:
 		"menu":
 			await scatta("menu")
 		"partita":
-			main.scelte.ia = 2
+			main.scelte.posti = [{"t": "ia", "liv": 2}, {"t": "ia", "liv": 3}]
 			main.scelte.svelta = true
 			main.modo = "ia"
 			main._comincia()
@@ -52,11 +52,9 @@ func _giro(a: Array) -> void:
 			avanza(int(a[3]) * 2 if a.size() > 3 else 24, "carta")
 			await scatta("carta")
 		"automa":
-			main.scelte.ia = 1
-			main.scelte.automa = true
+			main.scelte.posti = [{"t": "bot"}]
 			main.scelte.svelta = true
-			main.modo = "ia"
-			main._prepara("ia")
+			main._prepara()
 			await scatta("menu_automa")
 			main._comincia()
 			main.set_process(false)
@@ -110,8 +108,20 @@ func _giro(a: Array) -> void:
 					main._rispondi(ob)
 			main._cambiato()
 			await scatta("tutorial_libero")
+		"prepara":
+			main.scelte.posti = [{"t": "gioc", "liv": 2}, {"t": "ia", "liv": 3}]
+			main.scelte.dove = "tv"
+			main._prepara()
+			await scatta("prepara_tv")
+			main.scelte.posti = [{"t": "gioc", "liv": 2}, {"t": "gioc", "liv": 2}, {"t": "ia", "liv": 1}]
+			main.scelte.dove = "online"
+			main._prepara()
+			await scatta("prepara_online")
+			main.scelte.posti = []
+			main._prepara()
+			await scatta("prepara_vuota")
 		"fine":
-			main.scelte.ia = 1
+			main.scelte.posti = [{"t": "ia", "liv": 2}]
 			main.modo = "ia"
 			main._comincia()
 			main.set_process(false)
