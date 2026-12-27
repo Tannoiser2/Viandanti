@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#131a2e">
+<title>Viandanti a Sud del Tigri</title>
+<style>
+@font-face { font-family: 'Titoli'; src: url('font/ArefRuqaa-Bold.ttf'); }
+@font-face { font-family: 'Testo'; src: url('font/ReemKufi_500.ttf'); }
+html, body, #canvas { margin: 0; padding: 0; border: 0; }
+body { color: #f5e6c2; background: #131a2e url('sfondo.webp') center bottom / cover; overflow: hidden; touch-action: none; font-family: 'Testo', sans-serif; }
+#canvas { display: block; width: 100vw; height: 100vh; }
+#canvas:focus { outline: none; }
+#avvio { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+  background: #131a2e url('sfondo.webp') center bottom / cover; z-index: 10; text-align: center; padding: 20px; }
+#avvio h1 { font-family: 'Titoli', serif; color: #fad66b; font-size: min(130px, 17vw); margin: 0; text-shadow: 0 4px 6px #000b; line-height: 1; }
+#avvio h1 small { display: block; font-family: 'Testo'; font-size: min(40px, 6vw); color: #f5e6c2; }
+#avvio .box { color: #2b1c0f; background: #f5e6c2; border: 3px solid #dba834; border-radius: 18px 12px 20px 13px; padding: 10px 26px; max-width: 640px; }
+#avvio .piccolo { font-size: 19px; margin: 6px 0; }
+#avvio a { color: #a9502a; }
+#stato { color: #f5e6c2; font-family: 'Testo', sans-serif; font-size: 24px; min-height: 34px; }
+#stato progress { width: 320px; height: 16px; max-width: 70vw; accent-color: #dba834; }
+</style>
+$GODOT_HEAD_INCLUDE
+</head>
+<body>
+<canvas id="canvas">Il tuo browser non supporta i canvas.</canvas>
+<div id="avvio">
+  <h1>Viandanti<small>a Sud del Tigri</small></h1>
+  <div class="box">
+    <p class="piccolo">Hai inquadrato un codice per giocare dal telefono? <a href="telefono.html">Apri la pagina del telefono</a></p>
+  </div>
+  <div id="stato"></div>
+</div>
+<script src="js/vendor/qrcode.js"></script>
+<div id="versione" style="position:fixed;right:8px;bottom:6px;color:#f5e6c2;font-size:13px;z-index:11">versione __VERSIONE__</div>
+<script src="$GODOT_URL?v=__VERSIONE__"></script>
+<script type="module">
+import './js/ponte.js?v=__VERSIONE__';
+
+const GODOT_CONFIG = $GODOT_CONFIG;
+// ogni pubblicazione ha il suo numero: il browser non riusa la versione vecchia del gioco
+const VERSIONE = '__VERSIONE__';
+GODOT_CONFIG.mainPack = (GODOT_CONFIG.mainPack || 'index.pck') + '?v=' + VERSIONE;
+const engine = new Engine(GODOT_CONFIG);
+const stato = document.getElementById('stato');
+const q = new URLSearchParams(location.search);
+
+async function schermoAcceso() {
+  try { if ('wakeLock' in navigator) await navigator.wakeLock.request('screen'); } catch (e) { /* ok */ }
+  document.addEventListener('visibilitychange', async () => {
+    if (document.visibilityState === 'visible') { try { await navigator.wakeLock.request('screen'); } catch (e) { /* ok */ } }
+  });
+}
+
+let partito = false;
+async function parti() {
+  if (partito) return;
+  partito = true;
+  const missing = Engine.getMissingFeatures({ threads: false });
+  if (missing.length) {
+    stato.textContent = 'Questo browser non riesce ad aprire il gioco: ' + missing.join(', ');
+    return;
+  }
+  stato.innerHTML = 'Carico il gioco... <progress id="pr"></progress>';
+  const pr = document.getElementById('pr');
+  try {
+    await engine.startGame({
+      onProgress(cur, tot) { if (cur > 0 && tot > 0) { pr.value = cur; pr.max = tot; } },
+    });
+    document.getElementById('avvio').remove();
+    document.getElementById('versione').remove();
+  } catch (e) {
+    console.error(e);
+    stato.textContent = 'Errore: ' + (e?.message || e);
+  }
+}
+// si parte subito; l'audio e lo schermo acceso si sbloccano al primo tocco
+const sblocca = () => { schermoAcceso(); };
+document.addEventListener('pointerdown', sblocca, { once: true, capture: true });
+document.addEventListener('keydown', sblocca, { once: true, capture: true });
+parti();
+</script>
+</body>
+</html>
