@@ -74,7 +74,7 @@ func nuova(gg: Array, op := {}) -> void:
 	var n := gg.size()
 	S = {"n": n, "att": 0, "turno": 1, "giro": 1, "log": [], "storia": [], "nd": 0, "ev": 0, "fine": false, "ultimi": -1, "fine_da": -1,
 		"mazzi": {}, "fila": {}, "migl": {}, "diario": {}, "verdi": [true, true, true, true], "pila": [], "gilde": {"k": [], "y": [], "b": []},
-		"ct": {}, "punti": [], "classifica": [], "ult": {}, "promo": op.get("promo", true), "giocate": 0, "g": []}
+		"ct": {}, "punti": [], "classifica": [], "ult": {}, "promo": op.get("promo", true), "giocate": 0, "g": [], "au_turno": -1}
 	var mazzi := {"abitante": [], "terra": [], "acqua": [], "cielo": [], "ispirazione": []}
 	for id in ORDINE:
 		var c: Dictionary = C[id]
@@ -124,6 +124,8 @@ func nuova(gg: Array, op := {}) -> void:
 		for gl in p[2]:
 			S.gilde[gl][i] += 1
 			d.inf -= 1
+		if d.get("auto", false):
+			_au_nuovo(i)
 	S.att = 0
 	nota("Si parte da Baghdad. Comincia %s." % S.g[0].nome)
 	_foto("inizio")
@@ -380,6 +382,13 @@ func _paga_inf(i: int, slot: Dictionary) -> void:
 		return
 	var g: Dictionary = S.g[i]
 	var o: Dictionary = S.g[slot.inf]
+	if automa(slot.inf):
+		var x := "S" if g.S >= g.P and g.S > 0 else "P"
+		if g[x] > 0:
+			g[x] -= 1
+			_au_muovi(slot.inf, 1)
+			nota("%s paga 1 %s a %s per la sua Influenza." % [g.nome, "Argento" if x == "S" else "Provvista", o.nome])
+		return
 	if g.S >= g.P and g.S > 0:
 		g.S -= 1
 		o.S += 1
@@ -391,6 +400,9 @@ func _paga_inf(i: int, slot: Dictionary) -> void:
 
 # ================================================================ il turno
 func _inizio_turno() -> void:
+	if automa(S.att):
+		_au_turno(S.att)
+		return
 	var g: Dictionary = S.g[S.att]
 	g.nero = false
 	g.giallo = false
@@ -552,6 +564,8 @@ func rispondi(i: int, n: int) -> bool:
 	match p.k:
 		"turno":
 			_esegui_turno(i, o)
+		"nega":
+			_au_risposta(i, o)
 		_:
 			_risposta_pila(i, p, o)
 	_avanza()
@@ -658,6 +672,12 @@ func _avanza() -> void:
 			return
 		var i: int = S.att
 		if S.g[i].pend != null:
+			return
+		if automa(i):
+			if _au_passi(i):
+				if not S.fine:
+					_fine_turno()
+				continue
 			return
 		if S.pila.is_empty():
 			if S.ct.get("messo", "") == "":
@@ -1579,6 +1599,12 @@ func _finale() -> void:
 # ================================================================ punteggio
 func conta(i: int) -> Dictionary:
 	var g: Dictionary = S.g[i]
+	if automa(i):
+		var q := _au_pv(i)
+		var ra := {"primari": q.abitanti + q.terre, "serie": 0, "cielo": q.cielo + q.ispirazione, "carovana": q.carovana, "gilde": 0, "dett_cielo": [], "tot": 0, "auto": q}
+		ra.gilde = _pv_gilde(i)
+		ra.tot = ra.primari + ra.cielo + ra.carovana + ra.gilde
+		return ra
 	var t := tag(i)
 	var r := {"primari": 0, "serie": 0, "cielo": 0, "carovana": 0, "gilde": 0, "dett_cielo": [], "tot": 0}
 	for p in PRIMARI:
@@ -1590,7 +1616,7 @@ func conta(i: int) -> Dictionary:
 	# comete: la maggioranza assoluta vale 4 punti a carta
 	var piu := true
 	for j in S.n:
-		if j != i and tag(j).cometa >= t.cometa:
+		if j != i and (S.g[j].au.comete if automa(j) else tag(j).cometa) >= t.cometa:
 			piu = false
 	# Stella della plancia
 	var base_stella := mini(quanti(i, "k:abitante"), g.car.size())
@@ -1614,6 +1640,12 @@ func conta(i: int) -> Dictionary:
 			for s in c:
 				if s.begins_with("v:"):
 					r.carovana += int(s.substr(2))
+	r.gilde = _pv_gilde(i)
+	r.tot = r.primari + r.serie + r.cielo + r.carovana + r.gilde
+	return r
+
+func _pv_gilde(i: int) -> int:
+	var n := 0
 	for gl in "kyb":
 		var mx := 0
 		var chi := -1
@@ -1626,9 +1658,8 @@ func conta(i: int) -> Dictionary:
 			elif S.gilde[gl][j] == mx and mx > 0:
 				pari = true
 		if chi == i and not pari:
-			r.gilde += 3
-	r.tot = r.primari + r.serie + r.cielo + r.carovana + r.gilde
-	return r
+			n += 3
+	return n
 
 func pv_cielo(i: int, id: String, t: Dictionary, piu_comete: bool) -> int:
 	var c: Dictionary = C[id]
@@ -1832,3 +1863,515 @@ static func _testo_simbolo(s: String) -> String:
 		"-": return "abbassa il dado"
 		"+-": return "alza o abbassa il dado"
 	return s
+
+# ================================================================ Automa (IA Spaziale del solitario)
+## Plancia dell'IA Spaziale: segnalino sul tracciato delle risorse (8 spazi in senso orario dall'angolo in alto a sinistra)
+const AU_COL := ["g", "k", "k", "b", "b", "y", "y", "g"]
+const AU_RIGA := [0, 0, 0, 1, 2, 2, 2, 1]
+const AU_ISP := [1, 2, 3]          # carta Ispirazione preferita per riga del tracciato
+const AU_GIRO := ["g", "k", "b", "y"]
+const AU_FILA := {"g": "abitante", "k": "cielo", "b": "acqua", "y": "terra"}
+const AU_CENTRO := {"abitante": [3, 2, 1, 0], "terra": [3, 2, 1, 0], "acqua": [0, 1, 2, 3], "cielo": [0, 1, 2, 3]}
+const AU_TESS := {"g": ["g4", "g3", "g2", "g1"], "y": ["y3", "y2", "y1"], "b": ["b1", "b2", "b3"], "k": ["k1", "k2", "k3"]}
+const AU_ROSA := ["p0", "p1", "p2", "p3", "p4", "p9", "p8", "p7", "p6", "p5"]
+const AU_PV_TESS := {"g": 1, "y": 2, "b": 2, "k": 3, "p": 4}
+const AU_LAV_FILA := {"g": "abitante", "y": "terra", "b": "acqua"}
+## Carovana dell'IA: [riga, colonna, simbolo coperto] nell'ordine del percorso a serpente
+const AU_CAROVANA := [[2, 0, "C:w"], [2, 1, ""], [2, 2, "I:k"], [2, 3, ""], [2, 4, "C:l"], [2, 5, ""], [2, 6, "C:s"],
+	[1, 6, ""], [1, 5, "C:s"], [1, 4, ""], [1, 3, "C:t"], [1, 2, ""], [1, 1, "C:s"], [1, 0, ""],
+	[0, 0, "C:s"], [0, 1, "CO"], [0, 2, "I:k"], [0, 3, "CO"], [0, 4, "C:s"], [0, 5, "CO"], [0, 6, "C:s"]]
+## Le 6 carte Piano
+const AU_PIANI := [
+	{"id": "piani_00", "ag": 1, "col": "r", "sp": "bb", "a1": ["C:w"], "a2": ["I:b", "U:a"], "rosa": "p5", "cometa": true},
+	{"id": "piani_01", "ag": 2, "col": "r", "sp": "kk", "a1": ["C:s"], "a2": ["I:k", "C:t"], "rosa": "p7", "cometa": false},
+	{"id": "piani_02", "ag": 1, "col": "r", "sp": "yy", "a1": ["C:l"], "a2": ["I:y", "I:y", "IC"], "rosa": "p9", "cometa": true},
+	{"id": "piani_03", "ag": 2, "col": "b", "lav": "g", "a2": ["FOCUS"], "rosa": "p0", "cometa": false},
+	{"id": "piani_04", "ag": 0, "col": "b", "lav": "gb", "a2": ["I:b", "I:y", "I:k"], "rosa": "p2", "cometa": true},
+	{"id": "piani_05", "ag": 0, "col": "b", "lav": "gy", "a2": ["U:a"], "rosa": "p4", "cometa": true}]
+
+func automa(i: int) -> bool:
+	return S.g[i].get("auto", false)
+
+func _au_nuovo(i: int) -> void:
+	var g: Dictionary = S.g[i]
+	g.S = 0
+	g.P = 0
+	g.inf = 99
+	for d in g.dadi:
+		d.dove = "x"
+	for gl in "kyb":
+		S.gilde[gl][i] = 0
+	S.gilde.y[i] = 1
+	S.gilde.b[i] = 1
+	var mz := range(6)
+	mz.shuffle()
+	g.au = {"marc": 0, "comete": 0, "mazzo": mz, "scop": [], "prese": {"abitante": [], "terra": [], "acqua": [], "cielo": [], "ispirazione": []},
+		"car": [], "cella": 0, "pila": [], "ultimo": "", "riposa": false}
+
+## Il valore della somma delle ultime 2 carte Piano scoperte (0-4)
+func au_somma(i: int) -> int:
+	var sc: Array = S.g[i].au.scop
+	var v := 0
+	for k in range(maxi(0, sc.size() - 2), sc.size()):
+		v += AU_PIANI[sc[k]].ag
+	return v
+
+func au_colore(i: int) -> String:
+	return AU_COL[S.g[i].au.marc]
+
+## Ordine di priorità su una lista ordinata dal centro del tabellone
+func _au_ordine(lista: Array, v: int) -> Array:
+	var n := lista.size()
+	if n == 0:
+		return []
+	var start := maxi(0, v - 1)
+	var dirz := 1 if v <= 2 else -1
+	if start >= n:
+		start = n - 1
+		dirz = -1
+	var r := []
+	for k in n:
+		r.append(lista[posmod(start + dirz * k, n)])
+	return r
+
+func _au_colori_da(c: String) -> Array:
+	var k := AU_GIRO.find(c)
+	var r := []
+	for j in 4:
+		r.append(AU_GIRO[(k + j) % 4])
+	return r
+
+func _au_umano() -> int:
+	for j in S.n:
+		if not automa(j):
+			return j
+	return 0
+
+func _au_colonna(pos: String) -> int:
+	return 0 if pos == "S" else "ABCDEFGHIJ".find(pos.substr(0, 1)) + 1
+
+func _au_pv(i: int) -> Dictionary:
+	var a: Dictionary = S.g[i].au
+	var r := {"abitanti": a.prese.abitante.size(), "terre": 2 * (a.prese.terra.size() + a.prese.acqua.size()), "cielo": 3 * a.prese.cielo.size(),
+		"ispirazione": 4 * a.prese.ispirazione.size(), "carovana": 0}
+	for x in a.car:
+		r.carovana += AU_PV_TESS[T.tessere[x.t].c]
+	return r
+
+# ---------------------------------------------------------------- il turno dell'Automa
+func _au_turno(i: int) -> void:
+	var g: Dictionary = S.g[i]
+	var a: Dictionary = g.au
+	S.ct = {"sconto": {"S": 0, "P": 0}, "messo": "auto", "fatto": false}
+	S.pila = []
+	a.pila = []
+	var rossi := 0
+	var blu := 0
+	for k in a.scop:
+		if AU_PIANI[k].col == "r":
+			rossi += 1
+		else:
+			blu += 1
+	if rossi >= 3 or blu >= 3:
+		a.riposa = true
+		nota("%s riposa." % g.nome)
+		S.ult = {"tipo": "riposo", "g": i}
+		# in ordine: cometa dell'ultima carta, Focus (una carta Cielo), Diario
+		var pila := []
+		pila.append({"k": "rimescola"})
+		pila.append({"k": "diario"})
+		pila.append({"k": "tok", "t": "FOCUS"})
+		if AU_PIANI[a.scop[-1]].cometa:
+			pila.append({"k": "tok", "t": "CO"})
+		a.pila = pila
+		return
+	a.riposa = false
+	if a.mazzo.is_empty():
+		a.mazzo = range(6).filter(func(x): return not a.scop.has(x))
+		a.mazzo.shuffle()
+	var p: int = a.mazzo.pop_front()
+	a.scop.append(p)
+	var pi: Dictionary = AU_PIANI[p]
+	a.ultimo = pi.id
+	nota("%s scopre un Piano %s (valore %d)." % [g.nome, "rosso" if pi.col == "r" else "blu", pi.ag])
+	S.ult = {"tipo": "piano", "g": i, "k": pi.id}
+	var pila := []
+	# seconda il primo passo: l'azione (decisa dopo il movimento del segnalino)
+	pila.append({"k": "piano", "p": p})
+	if pi.ag > 0:
+		pila.append({"k": "marc", "n": pi.ag})
+	a.pila = pila
+
+## Esegue i passi dell'Automa finché non serve una domanda al giocatore. true: turno finito
+func _au_passi(i: int) -> bool:
+	var a: Dictionary = S.g[i].au
+	var giri := 0
+	while not a.pila.is_empty():
+		giri += 1
+		if giri > 300:
+			push_error("ciclo infinito nell'Automa")
+			a.pila = []
+			return true
+		var st: Dictionary = a.pila[-1]
+		if not _au_passo(i, st):
+			return false
+		if S.fine:
+			return true
+	return true
+
+func _au_spingi(i: int, toks: Array) -> void:
+	var a: Dictionary = S.g[i].au
+	for k in range(toks.size() - 1, -1, -1):
+		a.pila.append({"k": "tok", "t": toks[k]})
+
+## Un passo. false: aspetta la risposta del giocatore
+func _au_passo(i: int, st: Dictionary) -> bool:
+	var g: Dictionary = S.g[i]
+	var a: Dictionary = g.au
+	match st.k:
+		"tok":
+			a.pila.pop_back()
+			_au_token(i, st.t)
+		"marc":
+			a.pila.pop_back()
+			_au_muovi(i, st.n)
+		"piano":
+			a.pila.pop_back()
+			var pi: Dictionary = AU_PIANI[st.p]
+			var primo := false
+			if pi.has("sp"):
+				var serve: int = pi.sp.length()
+				var gl: String = pi.sp.substr(0, 1)
+				if S.gilde[gl][i] >= serve and not _au_candidati(i, AU_FILA[gl], "prendi").is_empty():
+					S.gilde[gl][i] -= serve
+					nota("%s spende %d Influenza %s." % [g.nome, serve, COLORE_GILDA[gl]])
+					primo = true
+					_au_spingi(i, pi.a1)
+			elif pi.has("lav"):
+				var c := ""
+				for x in pi.lav:
+					if g.lav[x] > 0 and not _au_candidati(i, AU_LAV_FILA[x], "lav", x).is_empty():
+						c = x
+						break
+				if c != "":
+					primo = true
+					a.pila.append({"k": "lav", "c": c})
+			if not primo:
+				_au_spingi(i, pi.a2)
+		"rimescola":
+			a.pila.pop_back()
+			a.mazzo = range(6)
+			a.mazzo.shuffle()
+			a.scop = []
+			a.riposa = false
+		"cometa":
+			a.pila.pop_back()
+			_au_cometa(i)
+		"diario":
+			a.pila.pop_back()
+			var costo := 1
+			var cu := _au_colonna(S.g[_au_umano()].pos)
+			var ca := _au_colonna(g.pos)
+			if ca == cu:
+				costo = 2
+			elif ca > cu:
+				costo = 3
+			a.pila.append({"k": "diario_extra", "costo": costo})
+			_au_diario(i)
+		"diario_extra":
+			a.pila.pop_back()
+			if S.gilde.k[i] >= st.costo and not _au_archi(i).is_empty():
+				S.gilde.k[i] -= st.costo
+				nota("%s spende %d Influenza nera per un passo in più nel Diario." % [g.nome, st.costo])
+				_au_diario(i)
+		"gilda":
+			a.pila.pop_back()
+			S.gilde[st.gl][i] += 1
+			nota("%s mette 1 Influenza nella Gilda %s." % [g.nome, NOMI_GILDA[st.gl]])
+		"carta", "lav":
+			return _au_su_carta(i, st)
+		"infc":
+			a.pila.pop_back()
+			for c in _au_colori_da(au_colore(i)):
+				var f: String = AU_FILA[c]
+				var cand := _au_candidati(i, f, "inf")
+				if not cand.is_empty():
+					var sl: Dictionary = S.fila[f][cand[0]]
+					sl.inf = i
+					nota("%s mette la sua Influenza su %s." % [g.nome, nome_carta(sl.k)])
+					break
+		"tess":
+			a.pila.pop_back()
+			var colori: Array = _au_colori_da(au_colore(i)) if st.c == "a" else [st.c]
+			for c in colori:
+				var lista: Array = AU_TESS[c].filter(func(x): return S.migl[x] > 0)
+				if lista.is_empty():
+					continue
+				var tt: String = _au_ordine(AU_TESS[c], au_somma(i)).filter(func(x): return S.migl[x] > 0)[0]
+				_au_metti_tessera(i, tt)
+				break
+		"rosa":
+			a.pila.pop_back()
+			var da := AU_ROSA.find(AU_PIANI[a.scop[-1]].rosa if not a.scop.is_empty() else "p0")
+			for k in 10:
+				var tt: String = AU_ROSA[(da + k) % 10]
+				if S.migl[tt] > 0:
+					_au_metti_tessera(i, tt)
+					break
+		"isp":
+			a.pila.pop_back()
+			var pref: int = AU_ISP[AU_RIGA[a.marc]]
+			for k in 4:
+				var s := (pref + k) % 4
+				var sl: Dictionary = S.fila.ispirazione[s]
+				if sl.k != "":
+					a.pila.append({"k": "carta", "f": "ispirazione", "cand": [s]})
+					break
+		"recupera":
+			a.pila.pop_back()
+			_au_recupera(i)
+		"pesca":
+			a.pila.pop_back()
+			if not S.mazzi[st.f].is_empty():
+				var id: String = S.mazzi[st.f].pop_front()
+				a.prese[st.f].append(id)
+				nota("%s pesca e tiene %s." % [g.nome, nome_carta(id)])
+		_:
+			a.pila.pop_back()
+	return true
+
+func _au_token(i: int, t: String) -> void:
+	var a: Dictionary = S.g[i].au
+	if t.begins_with("I:") and t != "I:a":
+		a.pila.append({"k": "gilda", "gl": t.substr(2)})
+		return
+	match t:
+		"S", "P":
+			a.pila.append({"k": "marc", "n": 1})
+		"J":
+			a.pila.append({"k": "diario"})
+		"ND":
+			a.pila.append({"k": "tess", "c": "a"})
+		"R", "W":
+			a.pila.append({"k": "recupera"})
+		"D", "IC":
+			a.pila.append({"k": "infc"})
+		"I:a":
+			var c := au_colore(i)
+			a.pila.append({"k": "gilda", "gl": "k" if c == "g" else c})
+		"C:t", "Cf:t":
+			a.pila.append({"k": "carta", "f": "abitante"})
+		"C:l":
+			a.pila.append({"k": "carta", "f": "terra"})
+		"C:w":
+			a.pila.append({"k": "carta", "f": "acqua"})
+		"C3:l":
+			a.pila.append({"k": "pesca", "f": "terra"})
+		"C3:w":
+			a.pila.append({"k": "pesca", "f": "acqua"})
+		"C:s", "C:s-1", "C:s=0", "FOCUS":
+			a.pila.append({"k": "carta", "f": "cielo"})
+		"C:i":
+			a.pila.append({"k": "isp"})
+		"CO":
+			a.pila.append({"k": "cometa"})
+		"FIN", "U:p", "Uf:p":
+			a.pila.append({"k": "rosa"})
+		"U:a":
+			a.pila.append({"k": "tess", "c": "a"})
+		_:
+			if t.begins_with("U:") or t.begins_with("Uf:"):
+				a.pila.append({"k": "tess", "c": t.substr(t.length() - 1)})
+
+func _au_cometa(i: int) -> void:
+	var a: Dictionary = S.g[i].au
+	if a.comete < 10:
+		a.comete += 1
+		nota("%s guadagna una Cometa (%d)." % [S.g[i].nome, a.comete])
+
+func _au_muovi(i: int, n: int) -> void:
+	var a: Dictionary = S.g[i].au
+	for k in n:
+		var prima: int = a.marc
+		a.marc = (a.marc + 1) % 8
+		if prima == 4:
+			_au_cometa(i)
+
+## Slot possibili in una fila, in ordine di priorità. modo: prendi, inf, lav
+func _au_candidati(i: int, f: String, modo: String, c := "") -> Array:
+	var lista: Array = _au_ordine(AU_CENTRO[f], au_somma(i))
+	return lista.filter(func(s):
+		var sl: Dictionary = S.fila[f][s]
+		if sl.k == "":
+			return false
+		match modo:
+			"inf":
+				return sl.inf < 0
+			"lav":
+				return not sl.lav.any(func(w): return w.c == c)
+		return true)
+
+## Prende una carta o mette un lavoratore: se la carta ha l'Influenza del giocatore, lui decide
+func _au_su_carta(i: int, st: Dictionary) -> bool:
+	var g: Dictionary = S.g[i]
+	var a: Dictionary = g.au
+	var f: String = st.get("f", AU_LAV_FILA.get(st.get("c", ""), ""))
+	if not st.has("cand"):
+		st.cand = _au_candidati(i, f, "lav" if st.k == "lav" else "prendi", st.get("c", ""))
+	if not st.has("pos"):
+		st.pos = 0
+	while st.pos < st.cand.size():
+		var s: int = st.cand[st.pos]
+		var sl: Dictionary = S.fila[f][s]
+		if sl.k == "":
+			st.pos += 1
+			continue
+		if sl.inf >= 0 and sl.inf != i and not automa(sl.inf) and not st.get("ok", false):
+			# il giocatore sceglie: lasciar fare (e guadagnare) o negare (pagando)
+			var j: int = sl.inf
+			var uj: Dictionary = S.g[j]
+			var altre: bool = st.pos < st.cand.size() - 1
+			var o := [{"t": "Lascia fare e prendi 1 Argento", "x": "S"}, {"t": "Lascia fare e prendi 1 Provvista", "x": "P"}]
+			if altre and uj.S > 0:
+				o.append({"t": "Negagliela: paghi 1 Argento", "x": "-S"})
+			if altre and uj.P > 0:
+				o.append({"t": "Negagliela: paghi 1 Provvista", "x": "-P"})
+			S.au_turno = i
+			S.att = j
+			_chiedi(j, "nega", o, {"titolo": "%s vuole questa carta" % g.nome, "img": sl.k, "fila": f, "s": s,
+				"testo": "C'è la tua Influenza: lascia fare e guadagna, oppure paga per mandare l'Automa alla carta dopo."})
+			return false
+		st.ok = false
+		a.pila.pop_back()
+		if st.k == "lav":
+			g.lav[st.c] -= 1
+			sl.lav.append({"c": st.c, "da": i, "turno": S.turno})
+			nota("%s mette un lavoratore %s su %s." % [g.nome, NOME_LAV[st.c], nome_carta(sl.k)])
+			S.ult = {"tipo": "lav", "g": i, "fila": f, "s": s}
+			_au_spingi(i, T.slot[f][s].az.filter(func(x): return x != "PP3"))
+		else:
+			var id: String = sl.k
+			if sl.inf >= 0:
+				S.g[sl.inf].inf += 1
+			for w in sl.lav:
+				g.lav[w.c] += 1
+			S.fila[f][s] = _slot(null)
+			a.prese[f].append(id)
+			nota("%s prende %s." % [g.nome, nome_carta(id)])
+			S.ult = {"tipo": "carta", "g": i, "k": id}
+		return true
+	a.pila.pop_back()
+	return true
+
+## La risposta del giocatore alla domanda dell'Automa
+func _au_risposta(j: int, o: Dictionary) -> void:
+	var i: int = S.au_turno
+	S.att = i
+	S.au_turno = -1
+	var a: Dictionary = S.g[i].au
+	var st: Dictionary = a.pila[-1]
+	var uj: Dictionary = S.g[j]
+	match o.x:
+		"S", "P":
+			uj[o.x] += 1
+			st.ok = true
+			nota("%s lascia fare e prende 1 %s." % [uj.nome, "Argento" if o.x == "S" else "Provvista"])
+		"-S", "-P":
+			uj[o.x.substr(1)] -= 1
+			st.pos += 1
+			nota("%s paga 1 %s e la nega." % [uj.nome, "Argento" if o.x == "-S" else "Provvista"])
+
+func _au_metti_tessera(i: int, t: String) -> void:
+	var g: Dictionary = S.g[i]
+	var a: Dictionary = g.au
+	S.migl[t] -= 1
+	var n: int = T.tessere[t].forma.size()
+	var celle := []
+	var cop := []
+	for k in n:
+		if a.cella < AU_CAROVANA.size():
+			celle.append(a.cella)
+			if AU_CAROVANA[a.cella][2] != "":
+				cop.append(AU_CAROVANA[a.cella][2])
+			a.cella += 1
+	a.car.append({"t": t, "celle": celle})
+	nota("%s aggiunge alla carovana la Miglioria %s." % [g.nome, testo_tessera(t)])
+	S.ult = {"tipo": "tessera", "g": i, "t": t}
+	_au_spingi(i, cop)
+
+func _au_recupera(i: int) -> void:
+	var g: Dictionary = S.g[i]
+	var scelte := []
+	for t in ["abitante", "terra", "acqua", "ispirazione"]:
+		for s in 4:
+			var sl: Dictionary = S.fila[t][s]
+			for k in sl.lav.size():
+				var w: Dictionary = sl.lav[k]
+				if w.da == i and w.turno != S.turno:
+					scelte.append([t, s, k, w.c])
+	if scelte.is_empty():
+		return
+	var ordine := ["g"]
+	for c in _au_colori_da(au_colore(i)):
+		if c != "g" and c != "k":
+			ordine.append(c)
+	for c in ordine:
+		var di := scelte.filter(func(x): return x[3] == c)
+		if di.is_empty():
+			continue
+		var x: Array = di[0]
+		var sl: Dictionary = S.fila[x[0]][x[1]]
+		sl.lav.remove_at(x[2])
+		g.lav[c] += 1
+		nota("%s riprende un lavoratore %s." % [g.nome, NOME_LAV[c]])
+		return
+
+func _au_archi(i: int) -> Array:
+	var g: Dictionary = S.g[i]
+	var r := []
+	for k in T.archi.size():
+		var ar: Dictionary = T.archi[k]
+		if ar.da != g.pos:
+			continue
+		var fin: bool = T.nodi[ar.a].get("fin", false)
+		if fin and S.g.any(func(x): return x.pos == ar.a):
+			continue
+		if fin and ar.req != null and str(ar.req).begins_with("spendi:"):
+			continue
+		r.append(k)
+	return r
+
+func _au_diario(i: int) -> void:
+	var g: Dictionary = S.g[i]
+	var a: Dictionary = g.au
+	var archi := _au_archi(i)
+	if archi.is_empty():
+		return
+	var rossi := 0
+	var blu := 0
+	for k in a.scop:
+		if AU_PIANI[k].col == "r":
+			rossi += 1
+		else:
+			blu += 1
+	var alto := blu > rossi
+	if blu == rossi and not a.scop.is_empty():
+		alto = AU_PIANI[a.scop[-1]].col == "b"
+	archi.sort_custom(func(x, y): return T.nodi[T.archi[x].a].xy[1] < T.nodi[T.archi[y].a].xy[1])
+	var ar: Dictionary = T.archi[archi[0] if alto else archi[-1]]
+	g.pos = ar.a
+	nota("%s avanza nel Diario: %s." % [g.nome, nome_nodo(ar.a)])
+	S.ult = {"tipo": "diario", "g": i, "nodo": ar.a}
+	for k in 4:
+		var v: Array = T.verdi[k]
+		if S.verdi[k] and (v[0] == ar.a or v[1] == ar.a):
+			S.verdi[k] = false
+			g.lav.g += 1
+			nota("%s prende il lavoratore verde." % g.nome)
+	var nodo: Dictionary = T.nodi[ar.a]
+	var eff: Array = T.diario[S.diario[ar.a]] if nodo.eff is String else nodo.eff
+	_au_spingi(i, eff)
+	if nodo.get("fin", false) and S.fine_da < 0:
+		S.fine_da = S.att
+		S.ultimi = S.n + 1
+		nota("%s raggiunge l'ultima colonna del Diario: comincia l'ultimo giro!" % g.nome)

@@ -190,3 +190,94 @@ static func _alone(c: CanvasItem, r: Rect2, forte: Variant, tondo := false) -> v
 	s.set_corner_radius_all(int(r.size.x * .5) if tondo else 8)
 	s.anti_aliasing = true
 	c.draw_style_box(s, r.grow(3))
+
+# ================================================================ Automa
+const AU_TRACCIATO := [Vector2(292, 412), Vector2(696, 414), Vector2(1100, 414), Vector2(1100, 640), Vector2(1100, 858), Vector2(696, 858), Vector2(292, 858), Vector2(292, 640)]
+const AU_COMETE := [1428, 1314, 1200, 1090, 976, 864, 752, 640, 528, 414, 300]
+const AU_CX := [330, 468, 604, 740, 874, 1006, 1144]
+const AU_CY := [1152, 1290, 1424]
+const AU_DIM := Vector2(1300, 1700)
+
+## Plancia dell'IA Spaziale, carte Piano scoperte e mucchi delle carte prese
+static func disegna_automa(c: CanvasItem, g: Dictionary, r: Rect2, colore: Color, aree: Array) -> Dictionary:
+	var a: Dictionary = g.au
+	var h := r.size.y
+	var bw := h * AU_DIM.x / AU_DIM.y
+	var ch := h * .40
+	var cw := ch * AR_CARTA
+	var largo := bw + 30 + cw + 4 * cw * .62 + 16 + cw
+	var x0 := r.position.x + maxf(0.0, (r.size.x - largo) / 2.0)
+	var b := Rect2(x0, r.position.y, bw, h)
+	var sc := bw / AU_DIM.x
+	var tex := UI.img("automa.webp")
+	c.draw_texture_rect(tex, Rect2(b.position + Vector2(4, 6), b.size), false, Color(0, 0, 0, .5))
+	c.draw_texture_rect(tex, b, false)
+	aree.append([b, "automa"])
+	# migliorie lungo il percorso
+	for t in a.car:
+		var rr := Rect2()
+		for k in t.celle.size():
+			var q: Array = Motore.AU_CAROVANA[t.celle[k]]
+			var cc := b.position + Vector2(AU_CX[q[1]], AU_CY[q[0]]) * sc
+			var cell := Rect2(cc - Vector2(66, 66) * sc, Vector2(132, 132) * sc)
+			rr = cell if k == 0 else rr.merge(cell)
+		rr = rr.grow(-2)
+		var tt := UI.tessera(t.t)
+		if tt == null:
+			continue
+		var orizz := tt.get_width() >= tt.get_height()
+		if (rr.size.x >= rr.size.y) == orizz or t.celle.size() == 1:
+			c.draw_texture_rect(tt, rr, false)
+		else:
+			var cen := rr.get_center()
+			c.draw_set_transform(cen, PI / 2, Vector2.ONE)
+			c.draw_texture_rect(tt, Rect2(Vector2(-rr.size.y, -rr.size.x) / 2, Vector2(rr.size.y, rr.size.x)), false)
+			c.draw_set_transform(Vector2.ZERO, 0, Vector2.ONE)
+	# segnalino del tracciato e delle comete
+	var p0: Vector2 = b.position + AU_TRACCIATO[a.marc] * sc
+	_disco(c, p0, 40 * sc, Color(.95, .93, .86), colore)
+	var pc := b.position + Vector2(124, AU_COMETE[clampi(a.comete, 0, 10)]) * sc
+	_disco(c, pc, 34 * sc, colore, Color(1, 1, 1))
+	# carte Piano scoperte e mazzo dei Piani
+	var x := b.end.x + 30
+	var y := r.position.y + 30
+	c.draw_string(UI.font_grasso, Vector2(x, y), "Piani scoperti · valore %d" % _somma(a), HORIZONTAL_ALIGNMENT_LEFT, -1, 20, UI.ORO2)
+	y += 12
+	for k in a.scop.size():
+		var id: String = Motore.AU_PIANI[a.scop[k]].id
+		var rr := Rect2(x + k * cw * .62, y, cw, ch)
+		_carta(c, id, rr)
+		aree.append([rr, "vedi:" + id])
+	var dor := UI.dorso("piani")
+	var rm := Rect2(x + cw + 4 * cw * .62 + 16, y, cw, ch)
+	if dor:
+		c.draw_texture_rect(dor, rm, false, Color(1, 1, 1, 1 if a.mazzo.size() > 0 else .3))
+	UI.scritta(c, UI.font_grasso, rm.get_center(), str(a.mazzo.size()), 30, Color.WHITE)
+	# carte prese, a mucchi (si contano a fine partita)
+	var mucchi := [["abitante", "Abitanti", 1], ["terra", "Terra e Acqua", 2], ["cielo", "Cielo", 3], ["ispirazione", "Ispirazione", 4]]
+	var my := y + ch + 22
+	var pw := cw * .7
+	var passo := (largo - bw - 30) / 4.0
+	for k in mucchi.size():
+		var t: String = mucchi[k][0]
+		var n: int = a.prese[t].size() + (a.prese.acqua.size() if t == "terra" else 0)
+		var rc := Rect2(x + k * passo + (passo - pw) / 2, my, pw, pw / AR_CARTA)
+		var tx := UI.dorso(t)
+		if tx:
+			c.draw_texture_rect(tx, rc, false, Color(1, 1, 1, 1 if n > 0 else .35))
+		UI.scritta(c, UI.font_grasso, rc.get_center(), str(n), 30, Color.WHITE)
+		UI.scritta(c, UI.font_testo, Vector2(rc.get_center().x, rc.end.y + 14), mucchi[k][1], 16, UI.CARTA)
+		UI.scritta(c, UI.font_testo, Vector2(rc.get_center().x, rc.end.y + 34), "%d PV l'una" % mucchi[k][2], 15, Color(UI.CARTA, .8))
+	return {"h": ch, "posti": {}, "plancia": b}
+
+static func _somma(a: Dictionary) -> int:
+	var v := 0
+	for k in range(maxi(0, a.scop.size() - 2), a.scop.size()):
+		v += Motore.AU_PIANI[a.scop[k]].ag
+	return v
+
+static func _disco(c: CanvasItem, p: Vector2, r: float, col: Color, bordo: Color) -> void:
+	c.draw_circle(p + Vector2(2, 4), r, Color(0, 0, 0, .45))
+	c.draw_circle(p, r, col)
+	c.draw_arc(p, r, 0, TAU, 40, bordo, maxf(2.0, r * .16), true)
+	c.draw_circle(p - Vector2(r, r) * .3, r * .28, Color(1, 1, 1, .35))

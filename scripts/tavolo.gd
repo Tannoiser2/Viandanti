@@ -260,7 +260,7 @@ func _disegna_giocatori() -> void:
 		draw_style_box(st, r)
 		draw_rect(Rect2(r.position + Vector2(6, 6), Vector2(14, r.size.y - 12)), col)
 		var f := UI.font_grasso
-		var nome: String = g.nome + ("  (IA)" if g.get("ia", false) else "")
+		var nome: String = g.nome + ("  (IA)" if g.get("ia", false) and not g.get("auto", false) else "")
 		var fsz := 24
 		while fsz > 15 and f.get_string_size(nome, HORIZONTAL_ALIGNMENT_LEFT, -1, fsz).x > r.size.x - 90:
 			fsz -= 1
@@ -269,6 +269,10 @@ func _disegna_giocatori() -> void:
 		_scudo(r.position + Vector2(r.size.x - 40, 30), str(pv))
 		var y = r.position.y + 50
 		var x = r.position.x + 30
+		if g.get("auto", false):
+			_giocatore_automa(g, r, x, y, col, h)
+			aree.append([r, "giocatore:%d" % i])
+			continue
 		_icona_num("argento", g.S, Vector2(x, y))
 		_icona_num("provviste", g.P, Vector2(x + 62, y))
 		UI.disegna_influenza(self, Vector2(x + 140, y + 14), 11, col, 0)
@@ -305,6 +309,36 @@ func _disegna_giocatori() -> void:
 			draw_string(UI.font_testo, Vector2(x, yy + 24), "Terra %d · Acqua %d · Cielo %d · Migliorie %d" % [g.terra.size(), g.acqua.size(), g.cielo.size(), g.car.size()], HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 40, 16, Color(UI.INCHIOSTRO, .75))
 		aree.append([r, "giocatore:%d" % i])
 
+func _giocatore_automa(g: Dictionary, r: Rect2, x: float, y: float, col: Color, h: float) -> void:
+	var a: Dictionary = g.au
+	draw_texture_rect(UI.icona("cometa"), Rect2(Vector2(x, y), Vector2(28, 28)), false)
+	draw_string(UI.font_grasso, Vector2(x + 31, y + 23), str(a.comete), HORIZONTAL_ALIGNMENT_LEFT, -1, 22, UI.INCHIOSTRO)
+	var lx = x + 80
+	for c in ["g", "y", "b"]:
+		for k in g.lav[c]:
+			UI.disegna_lavoratore(self, Vector2(lx, y + 14), 24, UI.LAV[c])
+			lx += 17
+	var col_nome := {"g": "verde", "k": "nero", "b": "blu", "y": "giallo"}
+	var c0: String = Motore.AU_COL[a.marc]
+	draw_string(UI.font_testo, Vector2(x, y + 56), "Priorità %s · valore %d" % [col_nome[c0], Panorama._somma(a)], HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 40, 17, Color(UI.INCHIOSTRO, .85))
+	if h > 150:
+		var yy = y + 84
+		draw_string(UI.font_testo, Vector2(x, yy), "Diario: %s%s" % [_col_diario(g.pos), " · poi riposa" if _riposera(a) else ""], HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 40, 17, Color(UI.INCHIOSTRO, .85))
+		var n := 0
+		for t in a.prese:
+			n += a.prese[t].size()
+		draw_string(UI.font_testo, Vector2(x, yy + 24), "Carte prese %d · Migliorie %d" % [n, a.car.size()], HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 40, 16, Color(UI.INCHIOSTRO, .75))
+
+func _riposera(a: Dictionary) -> bool:
+	var rr := 0
+	var bb := 0
+	for k in a.scop:
+		if Motore.AU_PIANI[k].col == "r":
+			rr += 1
+		else:
+			bb += 1
+	return rr >= 3 or bb >= 3
+
 func _col_diario(pos: String) -> String:
 	if pos == "S":
 		return "partenza"
@@ -331,6 +365,9 @@ func _disegna_panorama() -> void:
 	draw_string(UI.font_titoli, r.position + Vector2(14, 34), tit, HORIZONTAL_ALIGNMENT_LEFT, -1, 30, UI.ORO2)
 	var ev = evid if visto == v.att else {}
 	var inner = Rect2(r.position + Vector2(10, 40), r.size - Vector2(20, 46))
+	if g.get("auto", false):
+		geo.pan = Panorama.disegna_automa(self, g, inner, UI.COLORI[g.col], aree)
+		return
 	var pa = Panorama.disegna(self, g, inner, UI.COLORI[g.col], aree, ev)
 	geo.pan = pa
 	if consiglio.begins_with("spazio:") and pa.posti.has(consiglio.substr(7)) and visto == v.att:

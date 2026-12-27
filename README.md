@@ -15,7 +15,7 @@ Versione digitale in italiano di *Wayfarers of the South Tigris* (Shem Phillips 
 
 ## Scelte di questa versione
 
-- Nel modulo di partenza mancano le quattro plance dell'Automa del solitario: il solitario si gioca contro l'IA del gioco. Se arrivano le immagini delle plance, si può aggiungere l'Automa ufficiale con le carte Piano (già presenti).
+- Solitario ufficiale contro l'Automa (IA Spaziale) con le 6 carte Piano: la plancia è ricavata dal regolamento inglese del modulo TTS. Le altre tre plance dell'Automa (Migliorie, Abitanti, Diario) non sono nel materiale.
 - L'espansione *Tides of Trade* non c'è: non era nel materiale di partenza.
 - Il tabellone usa sempre lo stesso lato delle tre sezioni (quello del modulo).
 - La Gilda gialla si usa sul dado che si piazza; le carte Cielo si mettono da sole sopra le carte Terra e Acqua.

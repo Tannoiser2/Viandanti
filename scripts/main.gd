@@ -15,7 +15,7 @@ var modo := ""                # ia, tv, online, ospite, tutorial
 var m: Motore
 var io := -1                  # il mio posto (-1: TV)
 var v := {}
-var scelte := {"ia": 1, "liv": 2, "nome": "Viandante", "promo": true, "aiuti": true, "svelta": false}
+var scelte := {"ia": 1, "automa": false, "liv": 2, "nome": "Viandante", "promo": true, "aiuti": true, "svelta": false}
 var posti := []               # lobby: {uid, nome, ia, liv}
 var url_stanza := ""
 var errore := ""
@@ -177,20 +177,35 @@ func _prepara(q: String) -> void:
 				_prepara(q), 80, 26, scelte.ia == n)
 			UI.metti(f, b, Rect2(340 + k * 96, y, 80, 54))
 		y += 76
-	UI.metti(f, UI.testo("Livello dell'IA", 26), Rect2(60, y, 260, 50))
-	var nomi_liv := ["Principiante", "Esperto", "Maestro"]
-	for k in 3:
-		var l := k + 1
-		var b := UI.bottone_carta(nomi_liv[k], func():
-			scelte.liv = l
-			_prepara(q), 200, 22, scelte.liv == l)
-		UI.metti(f, b, Rect2(340 + k * 216, y, 200, 54))
+		if scelte.ia == 1:
+			UI.metti(f, UI.testo("Avversario", 26), Rect2(60, y, 260, 50))
+			var b1 := UI.bottone_carta("IA del gioco", func():
+				scelte.automa = false
+				_prepara(q), 200, 22, not scelte.get("automa", false))
+			UI.metti(f, b1, Rect2(340, y, 200, 54))
+			var b2 := UI.bottone_carta("Automa del solitario", func():
+				scelte.automa = true
+				_prepara(q), 300, 22, scelte.get("automa", false))
+			UI.metti(f, b2, Rect2(556, y, 300, 54))
+			y += 76
+	if q == "ia" and scelte.ia == 1 and scelte.get("automa", false):
+		UI.metti(f, UI.paragrafo("Il solitario delle regole ufficiali: l'IA Spaziale gioca con le carte Piano e la sua plancia. Le sue regole sono nel regolamento.", pw - 400, 20, UI.INCHIOSTRO, UI.font_lettura), Rect2(340, y, pw - 400, 60))
+	else:
+		UI.metti(f, UI.testo("Livello dell'IA", 26), Rect2(60, y, 260, 50))
+		var nomi_liv := ["Principiante", "Esperto", "Maestro"]
+		for k in 3:
+			var l := k + 1
+			var b := UI.bottone_carta(nomi_liv[k], func():
+				scelte.liv = l
+				_prepara(q), 200, 22, scelte.liv == l)
+			UI.metti(f, b, Rect2(340 + k * 216, y, 200, 54))
 	y += 76
 	var pr := CheckBox.new()
 	pr.text = "Carte promozionali (8 carte in più nei mazzi)"
 	pr.button_pressed = scelte.promo
 	pr.add_theme_font_size_override("font_size", 22)
-	pr.add_theme_color_override("font_color", UI.INCHIOSTRO)
+	for cc in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color"]:
+		pr.add_theme_color_override(cc, UI.INCHIOSTRO)
 	pr.toggled.connect(func(x): scelte.promo = x)
 	UI.metti(f, pr, Rect2(60, y, pw - 120, 50))
 	y += 60
@@ -204,6 +219,11 @@ func _comincia() -> void:
 		var gg := [{"nome": scelte.nome if scelte.nome.strip_edges() != "" else "Viandante", "uid": "io", "ia": false}]
 		var nomi := NOMI_IA.duplicate()
 		nomi.shuffle()
+		if scelte.ia == 1 and scelte.get("automa", false):
+			# solitario ufficiale: l'Automa (IA Spaziale) gioca sempre per secondo
+			gg.append({"nome": "Automa", "uid": "", "ia": true, "auto": true, "liv": 2})
+			_avvia(gg)
+			return
 		for k in scelte.ia:
 			gg.append({"nome": nomi[k], "uid": "", "ia": true, "liv": scelte.liv})
 		gg.shuffle()
@@ -438,6 +458,15 @@ func _pannello() -> void:
 	var tl := UI.paragrafo(titolo, fw - 30, 24, UI.TERRACOTTA, UI.font_grasso)
 	UI.metti(f, tl, Rect2(15, y, fw - 30, 66))
 	y += _alto_testo(titolo, fw - 30, 24) + 10
+	if p.k == "nega":
+		var tx := UI.carta(p.get("img", ""))
+		if tx:
+			var cw := minf(130.0, fw * .4)
+			UI.metti(f, UI.quadro(tx, Vector2(cw, cw / (638.0 / 1016.0))), Rect2((fw - cw) / 2, y, cw, cw / (638.0 / 1016.0)))
+			y += cw / (638.0 / 1016.0) + 12
+		var sp: String = p.get("testo", "")
+		UI.metti(f, UI.paragrafo(sp, fw - 30, 20, UI.INCHIOSTRO, UI.font_lettura), Rect2(15, y, fw - 30, 90))
+		y += _alto_testo(sp, fw - 30, 20, UI.font_lettura) * 1.4 + 10
 	tav.evid = {}
 	tav.consiglio = ""
 	obbligo = guida.obbligata(p) if modo == "tutorial" and guida and mio else -1

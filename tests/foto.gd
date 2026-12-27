@@ -51,8 +51,32 @@ func _giro(a: Array) -> void:
 			await scatta("metà")
 			avanza(int(a[3]) * 2 if a.size() > 3 else 24, "carta")
 			await scatta("carta")
+		"automa":
+			main.scelte.ia = 1
+			main.scelte.automa = true
+			main.scelte.svelta = true
+			main.modo = "ia"
+			main._prepara("ia")
+			await scatta("menu_automa")
+			main._comincia()
+			main.set_process(false)
+			avanza(int(a[3]) if a.size() > 3 else 20)
+			main._cambiato()
+			main.tav.visto = 1
+			main.tav.queue_redraw()
+			await scatta("automa")
+			avanza(1, "nega")
+			for prova in 8:
+				if not main.m.S.fine:
+					break
+				main._comincia()
+				main.set_process(false)
+				avanza(1, "nega")
+			main.tav.visto = 0
+			main._cambiato()
+			await scatta("automa_nega")
 		"regole":
-			for q in [0, 2, 9, 14, 16, 20, 22]:
+			for q in [0, 2, 9, 14, 16, 20, 21, 23]:
 				main._pag = q
 				main._apri("regole")
 				await scatta("regole_%02d" % q)
