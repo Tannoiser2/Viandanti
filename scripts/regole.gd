@@ -224,8 +224,8 @@ const PAGINE := [
 	["i", "c_ispirazione", "Prendi un'Ispirazione"], ["i", "pesca3", "Pesca 3 carte, tienine 1"], ["i", "u_tutte", "Una Miglioria qualsiasi"], ["i", "u_speciale", "Una Miglioria rosa"], ["i", "riposo", "Potere di Riposo (con 0 o 1 dado in mano)"]]},
 {"t": "Questa versione", "s": [
 	["h", "Modi di gioco"],
-	["p", "[b]Nuova partita[/b]: componi il tavolo posto per posto. Ogni avversario può essere un [b]giocatore[/b], l'[b]IA[/b] (Principiante, Esperto o Maestro) oppure, da solo, l'[b]Automa[/b] del solitario ufficiale."],
-	["p", "Se ci sono altri giocatori scegli dove giocano: [b]sulla TV[/b] (lo schermo fa da tavolo e tutti usano il telefono con il codice QR) oppure [b]online da casa[/b] (ognuno con il gioco completo e un codice di 4 lettere)."],
+	["p", "[b]Nuova partita[/b]: ci sono già tutti e quattro i posti. Per ognuno scegli [b]Giocatore[/b] (con il suo nome), [b]IA[/b] (Facile, Esperto o Maestro), [b]Automa[/b] (il solitario ufficiale, solo contro di te) o [b]Nessuno[/b]."],
+	["p", "Se ci sono altri giocatori scegli dove giocano: [b]qui, a turno[/b] sullo stesso schermo, [b]sulla TV[/b] (lo schermo fa da tavolo e tutti usano il telefono con il codice QR) oppure [b]online da casa[/b] (ognuno con il gioco completo e un codice di 4 lettere)."],
 	["p", "Il pulsante sopra il panorama ingrandisce il tabellone o il panorama; il gioco lo fa anche da solo, secondo dove devi toccare."],
 	["p", "La partita contro l'IA si salva da sola: dal menu si riprende con Riprendi la partita."]],
  "d": [["h", "Scelte e limiti"],

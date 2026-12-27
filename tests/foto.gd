@@ -41,7 +41,7 @@ func _giro(a: Array) -> void:
 		"menu":
 			await scatta("menu")
 		"partita":
-			main.scelte.posti = [{"t": "ia", "liv": 2}, {"t": "ia", "liv": 3}]
+			main.scelte.posti = [{"t": "ia", "liv": 2, "nome": ""}, {"t": "ia", "liv": 3, "nome": ""}, {"t": "no", "liv": 2, "nome": ""}]
 			main.scelte.svelta = true
 			main.modo = "ia"
 			main._comincia()
@@ -52,7 +52,7 @@ func _giro(a: Array) -> void:
 			avanza(int(a[3]) * 2 if a.size() > 3 else 24, "carta")
 			await scatta("carta")
 		"automa":
-			main.scelte.posti = [{"t": "bot"}]
+			main.scelte.posti = [{"t": "bot", "liv": 2, "nome": ""}, {"t": "no", "liv": 2, "nome": ""}, {"t": "no", "liv": 2, "nome": ""}]
 			main.scelte.svelta = true
 			main._prepara()
 			await scatta("menu_automa")
@@ -109,19 +109,35 @@ func _giro(a: Array) -> void:
 			main._cambiato()
 			await scatta("tutorial_libero")
 		"prepara":
-			main.scelte.posti = [{"t": "gioc", "liv": 2}, {"t": "ia", "liv": 3}]
+			main.scelte.posti = [{"t": "gioc", "liv": 2, "nome": "Marco"}, {"t": "ia", "liv": 3, "nome": ""}, {"t": "no", "liv": 2, "nome": ""}]
 			main.scelte.dove = "tv"
 			main._prepara()
 			await scatta("prepara_tv")
-			main.scelte.posti = [{"t": "gioc", "liv": 2}, {"t": "gioc", "liv": 2}, {"t": "ia", "liv": 1}]
-			main.scelte.dove = "online"
+			main.scelte.posti = [{"t": "gioc", "liv": 2, "nome": "Giulia"}, {"t": "gioc", "liv": 2, "nome": ""}, {"t": "ia", "liv": 1, "nome": ""}]
+			main.scelte.dove = "qui"
 			main._prepara()
-			await scatta("prepara_online")
-			main.scelte.posti = []
+			await scatta("prepara_qui")
+			main.scelte.posti = [{"t": "bot", "liv": 2, "nome": ""}, {"t": "no", "liv": 2, "nome": ""}, {"t": "no", "liv": 2, "nome": ""}]
 			main._prepara()
-			await scatta("prepara_vuota")
+			await scatta("prepara_bot")
+		"qui":
+			main.scelte.posti = [{"t": "gioc", "liv": 2, "nome": "Giulia"}, {"t": "ia", "liv": 2, "nome": ""}, {"t": "no", "liv": 2, "nome": ""}]
+			main.scelte.dove = "qui"
+			main.scelte.svelta = true
+			main._comincia()
+			main.set_process(false)
+			var lim := 400
+			while lim > 0 and not main.m.S.fine:
+				lim -= 1
+				var S: Dictionary = main.m.S
+				var gi: Dictionary = S.g[S.att]
+				if str(gi.uid).begins_with("loc") and gi.pend.k == "turno" and S.giocate > 3:
+					break
+				main.m.rispondi(S.att, IA.scegli(main.m, S.att))
+			main._cambiato()
+			await scatta("qui_turno")
 		"fine":
-			main.scelte.posti = [{"t": "ia", "liv": 2}]
+			main.scelte.posti = [{"t": "ia", "liv": 2, "nome": ""}, {"t": "no", "liv": 2, "nome": ""}, {"t": "no", "liv": 2, "nome": ""}]
 			main.modo = "ia"
 			main._comincia()
 			main.set_process(false)
