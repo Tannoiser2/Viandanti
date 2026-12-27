@@ -216,7 +216,7 @@ static func ricco(t: String, larg: float, px := 24, col := INCHIOSTRO, f: Font =
 	r.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	r.add_theme_font_override("normal_font", f if f else font_testo)
-	r.add_theme_font_override("bold_font", font_grasso)
+	r.add_theme_font_override("bold_font", font_lettura_b if f == font_lettura else font_grasso)
 	r.add_theme_font_override("italics_font", font_corsivo)
 	r.add_theme_font_size_override("normal_font_size", px)
 	r.add_theme_font_size_override("bold_font_size", px)

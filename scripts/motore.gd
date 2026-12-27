@@ -686,7 +686,20 @@ func _passo(i: int, f: Dictionary) -> bool:
 						opz.append({"t": testo_effetti(gruppi[k]), "gr": k, "i": gruppi[k]})
 					_chiedi(i, "gruppo", opz, {"src": f.src, "titolo": "Scegli l'azione"})
 					return false
-			# 2) i costi
+			# 2) i guadagni dell'Abitante (Argento, Provviste) si possono usare anche per pagare il costo
+			if not f.has("pagato") and not f.cost.is_empty():
+				for k in range(f.extra.size() - 1, -1, -1):
+					var ab: String = f.extra[k].get("ab", "")
+					if ab == "" or ab == "_base":
+						continue
+					var co: Dictionary = C[ab]
+					var op: Array = co.get("opz", [])
+					if op.size() == 1 and not co.has("scambio") and op[0].all(func(x): return x == "S" or x == "P"):
+						for x in op[0]:
+							g[x] += 1
+						f.extra.remove_at(k)
+						nota("%s: %s." % [co.nome, testo_effetti(op[0])])
+			# 3) i costi
 			if not f.has("pagato"):
 				f.pagato = _paga(i, f.cost)
 				if not f.pagato and not f.cost.is_empty():
